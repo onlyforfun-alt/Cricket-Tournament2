@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Cricket Tournament</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+body{font-family:Arial;background:#f2f2f2;text-align:center}
+.box{background:#fff;padding:20px;margin:20px;border-radius:10px}
+input,button{padding:8px;margin:5px}
+button{cursor:pointer}
+.hidden{display:none}
+.team{border:1px solid #ccc;margin:10px;padding:10px;border-radius:8px}
+</style>
+</head>
+
+<body>
+
+<h1>🏏 Cricket Tournament 🏆</h1>
+
+<!-- ================= HOST INFO ================= -->
+<div style="position:fixed;top:20px;right:10px;background:#fff;padding:10px;border-radius:8px;">
+<b>📞 Tournament Host</b><br>
+Name: ramu<br>
+Mobile: 9839373736
+</div>
+
+<!-- ================= CAPTAIN REGISTER ================= -->
+<div class="box">
+<h2>👑 Captain Registration</h2>
+
+<input id="teamName" placeholder="Team Name"><br>
+<input id="captainName" placeholder="Captain Name"><br>
+<input id="captainMobile" placeholder="Captain Mobile"><br>
+<input id="captainPass" type="password" placeholder="Set Team Password"><br>
+
+<button onclick="registerTeam()">Register Team</button>
+<p id="regMsg"></p>
+</div>
+
+<!-- ================= CAPTAIN EDIT TEAM ================= -->
+<div class="box">
+<h2>✏️ Edit Your Team</h2>
+
+<input id="editTeamName" placeholder="Team Name"><br>
+<input id="editTeamPass" type="password" placeholder="Team Password"><br>
+<button onclick="editTeamByCaptain()">Edit Team</button>
+
+<div id="editForm" class="hidden"></div>
+</div>
+
+<!-- ================= HELP ================= -->
+<div class="box">
+<h2>❓ Help</h2>
+<p>Only captain can edit their team using Team Name + Password.</p>
+<p>Host has full control (can edit or delete any team).</p>
+</div>
+
+<!-- ================= HOST LOGIN ================= -->
+<div class="box">
+<h2>🔐 Host Login</h2>
+<input id="hostName" placeholder="Host Name"><br>
+<input id="hostPass" type="password" placeholder="Password"><br>
+<button onclick="hostLogin()">Login</button>
+<p id="hostMsg"></p>
+</div>
+
+<!-- ================= TEAMS ================= -->
+<div class="box">
+<h2>📋 Registered Teams</h2>
+<button onclick="downloadExcel()">⬇️ Download Excel</button>
+<div id="teams"></div>
+</div>
+
+<script>
+/* ================= CONFIG ================= */
+const HOST_NAME = "ramu";
+const HOST_PASSWORD = "123456789";
+
+/* ================= STORAGE ================= */
+let teams = JSON.parse(localStorage.getItem("teams") || "[]");
+let hostLogged = false;
+
+/* ================= REGISTER TEAM ================= */
+function registerTeam(){
+  const t = teamName.value.trim();
+  const c = captainName.value.trim();
+  const m = captainMobile.value.trim();
+  const p = captainPass.value;
+
+  if(!t||!c||!m||!p){ regMsg.innerText="Fill all fields"; return; }
+
+  if(teams.find(x=>x.mobile===m)){
+    regMsg.innerText="Captain already registered";
+    return;
+  }
+
+  if(teams.find(x=>x.team.toLowerCase() === t.toLowerCase())){
+    regMsg.innerText="Team name already taken";
+    return;
+  }
+
+  const players = [];
+  for(let i=1;i<=12;i++){
+    players.push({
+      no:i,
+      name: i==1?c:"",
+      role: i==1?"Captain": i==2?"Vice-Captain": i<=10?"Playing":"Substitute",
+      mobile:"",
+      aadhaar:""
+    });
+  }
+
+  teams.push({
+    team:t,
+    captain:c,
+    mobile:m,
+    password:p,
+    players
+  });
+
+  save();
+  regMsg.innerText="Team registered successfully";
+  render();
+}
+
+/* ================= CAPTAIN EDIT TEAM ================= */
+function editTeamByCaptain(){
+  const tName = editTeamName.value.trim();
+  const tPass = editTeamPass.value;
+
+  const teamIndex = teams.findIndex(t => t.team === tName && t.password === tPass);
+  if(teamIndex === -1){
+    alert("Wrong Team Name or Password");
+    return;
+  }
+
+  const team = teams[teamIndex];
+  const formDiv = document.getElementById("editForm");
+  formDiv.innerHTML = "<h3>Editing Team: " + team.team + "</h3>";
+  
+  // Create form to edit all players
+  team.players.forEach((p, i) => {
+    const input = document.createElement("input");
+    input.value = p.name;
+    input.placeholder = `Player ${p.no} (${p.role})`;
+    input.id = "player_"+i;
+    input.style.margin="5px";
+    formDiv.appendChild(input);
+    formDiv.appendChild(document.createElement("br"));
+  });
+
+  const saveBtn = document.createElement("button");
+  saveBtn.innerText = "Save Changes";
+  saveBtn.onclick = () => {
+    team.players.forEach((p,i)=>{
+      const val = document.getElementById("player_"+i).value.trim();
+      if(val) p.name = val;
+    });
+    save(); render();
+    alert("Team updated successfully!");
+    formDiv.innerHTML = "";
+  }
+
+  formDiv.appendChild(saveBtn);
+  formDiv.classList.remove("hidden");
+}
+
+/* ================= RENDER ================= */
+function render(){
+  teamsDiv.innerHTML="";
+  teams.forEach((tm,i)=>{
+    let html=`<div class="team"><b>${tm.team}</b><br>`;
+    tm.players.forEach(pl=>{
+      html+=`${pl.no}. ${pl.name||"—"} (${pl.role})<br>`;
+    });
+
+    html+=`
+    <br>
+    <button onclick="editTeam(${i})">Edit Team</button>
+    ${hostLogged?`<button onclick="deleteTeam(${i})">Delete</button>`:""}</div>`;
+    teamsDiv.innerHTML+=html;
+  });
+}
+
+/* ================= EDIT (HOST ONLY) ================= */
+function editTeam(i){
+  if(!hostLogged){
+    alert("Only host can use this edit");
+    return;
+  }
+
+  for(let j=0;j<12;j++){
+    const n=prompt(`Player ${j+1} Name`,teams[i].players[j].name);
+    if(n!==null) teams[i].players[j].name=n;
+  }
+  save();
+  render();
+}
+
+/* ================= DELETE ================= */
+function deleteTeam(i){
+  if(confirm("Delete team?")){
+    teams.splice(i,1);
+    save(); render();
+  }
+}
+
+/* ================= HOST LOGIN ================= */
+function hostLogin(){
+  if(hostName.value===HOST_NAME && hostPass.value===HOST_PASSWORD){
+    hostLogged=true;
+    hostMsg.innerText="Host logged in";
+    render();
+  }else{
+    hostMsg.innerText="Wrong credentials";
+  }
+}
+
+/* ================= EXCEL DOWNLOAD ================= */
+function downloadExcel(){
+  const data=[];
+  teams.forEach(t=>{
+    t.players.forEach(p=>{
+      data.push({
+        Team:t.team,
+        Player_No:p.no,
+        Player_Name:p.name,
+        Role:p.role
+      });
+    });
+  });
+
+  const ws=XLSX.utils.json_to_sheet(data);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"Teams");
+  XLSX.writeFile(wb,"teams.xlsx");
+}
+
+/* ================= SAVE ================= */
+function save(){
+  localStorage.setItem("teams",JSON.stringify(teams));
+}
+
+render();
+</script>
+
+</body>
+</html>
